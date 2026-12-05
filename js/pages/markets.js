@@ -240,7 +240,12 @@
     };
     const gainers = equities.filter((q) => q.change_pct > 0).sort((a, b) => b.change_pct - a.change_pct).slice(0, 5).map(mover);
     const losers = equities.filter((q) => q.change_pct < 0).sort((a, b) => a.change_pct - b.change_pct).slice(0, 5).map(mover);
-    const asOfDay = quotes.map((q) => q.as_of).filter(Boolean).sort().pop();
+    const asOfDay = quotes
+      .filter((q) => q.ticker === '^STI' || /\.SI$/.test(q.ticker))
+      .map((q) => q.as_of)
+      .filter(Boolean)
+      .sort()
+      .pop();
     const asOf = asOfDay ? parseDay(asOfDay).toLocaleDateString('en-SG', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '';
 
     // Insights are generated only from the numbers above, so they always match the data shown
@@ -323,6 +328,7 @@
     }
     return livePromise;
   }
+  App.loadLiveMarket = loadLive;
 
   /** News row in the same markup/classes as App.newsItem; live rows link to the source article. */
   function newsRow(n, withSummary) {
@@ -450,7 +456,7 @@
         if (source) {
           const liveMarket = Boolean(M.sti && M.sti.live);
           source = {
-            label: liveMarket ? (M.asOf ? `Live data · ${M.asOf}` : 'Live data') : 'Live news · demo prices',
+            label: liveMarket ? (M.asOf ? `Daily data · SGX close ${M.asOf}` : 'Daily market data') : 'Live news · demo prices',
             cls: 'green',
             icon: 'activity',
           };
@@ -474,7 +480,7 @@
       loadLive().then((live) => {
         if (!view.isConnected) return; // user already moved to another page
         if (live) M = { ...D.market, ...(live.market || {}), news: live.news || D.market.news };
-        const label = live && live.market && live.news ? 'Live data' : live && live.news ? 'Live news · demo prices' : live ? 'Live prices · demo news' : 'Demo data';
+        const label = live && live.market && live.news ? 'Supabase data' : live && live.news ? 'Live news · demo prices' : live ? 'Daily prices · demo news' : 'Demo data';
         source = { label: M.asOf && live && live.market ? `${label} · ${M.asOf}` : label, cls: live ? 'green' : 'amber', icon: live ? 'activity' : 'alert' };
         draw();
       });
