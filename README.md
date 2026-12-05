@@ -1,1 +1,53 @@
-# Financial_Analysis
+# Athena — Financial Adviser Workstation
+
+An AI-assisted planning dashboard for financial advisers in Singapore. It's a static front-end with no build step: plain HTML, CSS and JavaScript.
+
+## Run it
+
+Open `index.html` in a browser. A local server works better, because it keeps fonts and storage consistent:
+
+```bash
+npx serve .            # or: python -m http.server 8080
+```
+
+**Demo login:** `james@athena.com` / `Data#123`
+
+## Pages
+
+| Page | What it does |
+|---|---|
+| **Login** | Singapore skyline hero, glass sign-in card, password peek, error handling and a live market ticker tape |
+| **Talk to my Products** | AI assistant that answers from the product shelf and client book: compare funds, find products for a named client, check the market outlook and spot idle cash |
+| **Dashboard** | KPIs, AUM trend, AUM by product type, key opportunities, upcoming activities and a sales gauge |
+| **CRM** | 128 clients with tabs, search, sorting, paging, a client detail panel (goals, portfolio, plans, interactions), Add Client and CSV export |
+| **Market Products** | 27-product shelf with category tabs, filters, NAV charts, side-by-side compare (up to 3) and Recommend to Client |
+| **Market & News** | STI, S-REIT, USD/SGD and SORA, STI chart (1D–YTD), top movers, insights, news, economic calendar, indicators, rates and research |
+| **Client Planning** | Eight-step gated advice journey (Lead, KYC/CDD, Client checks, Fact-find/CKA, Recommend, Sign, Call-back, Submit). Each gate stays locked until all its checks are evidenced, and every step is written to an audit trail |
+| **Sales & Goals** | Monthly sales against target, annual goal gauge and projection, goals, sales mix and pipeline funnel |
+| **Reports & Insights** | AI insights, AUM by risk profile, AUM bands, and a report library with preview and CSV download |
+| **Settings** | Profile, light, dark or system theme, notification and security toggles, demo-data reset and sign out |
+
+Other features: global search (press `/`), a notifications menu, dark mode, and a responsive layout down to phone width.
+
+## Structure
+
+```
+index.html            login page
+app.html              app shell (sidebar, top bar, router)
+css/login.css         login styles
+css/app.css           app design tokens (light/dark) and components
+js/auth.js            session, theme and localStorage helpers
+js/icons.js           inline SVG icon set
+js/data.js            seeded demo data (clients, products, market, sales, cases)
+js/charts.js          SVG charts: line, sparkline, donut, bars, gauge, with tooltips
+js/app.js             routing, formatting, modals, toasts, search
+js/pages/*.js         page modules
+assets/               login photo and favicon
+```
+
+## Notes
+
+- **Demo only:** credentials are checked in the browser, which is not secure. Put a real identity provider in front of this before any production use.
+- Market quotes, price history and news are loaded from Supabase. News is checked every five minutes while the app is open; quotes and history are fetched on page load. Client, product, economic-calendar and other figures remain illustrative demo data from `js/data.js`.
+- The GitHub Actions workflow `.github/workflows/daily-update.yml` runs the data scraper daily at 7:07 AM Singapore time.
+- Changes you make (added clients, case progress, bookmarks, preferences) are saved in `localStorage`. **Settings → Demo data → Reset** clears them.

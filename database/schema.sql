@@ -1,0 +1,47 @@
+-- ============================================================
+-- Athena: tables for real news + stock market data
+-- Run this once in Supabase -> SQL Editor
+-- ============================================================
+
+-- 1. Financial news
+create table if not exists news (
+  id            bigserial primary key,
+  title         text not null,
+  url           text unique not null,        -- unique = no duplicate articles
+  summary       text,
+  source        text,
+  published_at  timestamptz,
+  scraped_at    timestamptz default now()
+);
+
+-- 2. Latest price for each stock / index / currency (one row per ticker)
+create table if not exists market_quotes (
+  ticker      text primary key,               -- e.g. ^STI, D05.SI, SGD=X
+  name        text not null,                  -- e.g. Straits Times Index, DBS
+  category    text,                           -- index | stock | reit | fx
+  price       numeric,
+  change      numeric,                        -- price change vs previous day
+  change_pct  numeric,                        -- % change vs previous day
+  currency    text default 'SGD',
+  as_of       date,                           -- trading day of the price
+  updated_at  timestamptz default now()
+);
+
+-- 3. Daily closing prices (for charts on the Markets page)
+create table if not exists market_history (
+  ticker  text not null,
+  date    date not null,
+  close   numeric,
+  primary key (ticker, date)                  -- one price per ticker per day
+);
+
+-- ------------------------------------------------------------
+-- Security: dashboard can READ, only the scraper (service key) can WRITE
+-- ------------------------------------------------------------
+alter table news           enable row level security;
+alter table market_quotes  enable row level security;
+alter table market_history enable row level security;
+
+create policy "Public read news"           on news           for select using (true);
+create policy "Public read market_quotes"  on market_quotes  for select using (true);
+create policy "Public read market_history" on market_history for select using (true);

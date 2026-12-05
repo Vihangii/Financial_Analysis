@@ -1,0 +1,4 @@
+feedparser
+yfinance
+beautifulsoup4
+supabase

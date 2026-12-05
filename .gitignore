@@ -1,0 +1,12 @@
+# Vercel
+.vercel
+.vercel/
+
+# Environment files (secrets) — but keep the template
+.env*
+.env.local
+!.env.example
+
+# Python
+__pycache__/
+*.pyc

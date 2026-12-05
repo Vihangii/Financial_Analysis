@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Athena · Adviser Workstation</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>Auth.guard();</script>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#/dashboard">
+        <span id="brandMark"></span>
+        <span><span class="brand-name">Athena</span><span class="brand-sub" style="display:block">Financial Planning Platform</span></span>
+      </a>
+      <nav class="nav" id="nav"></nav>
+      <div class="side-card" id="sideCard"></div>
+      <div class="user-chip">
+        <span class="avatar" id="sideAvatar"></span>
+        <span class="who"><b id="sideName"></b><span id="sideRole"></span></span>
+        <button id="sideLogout" title="Sign out" aria-label="Sign out"></button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"></button>
+        <div class="page-head">
+          <h1 id="pageTitle">Dashboard</h1>
+          <p id="pageSub"></p>
+        </div>
+        <div class="top-actions">
+          <div class="search" id="search">
+            <span class="field-ico" id="searchIco"></span>
+            <input id="searchInput" type="search" placeholder="Search clients, products, news…" autocomplete="off" aria-label="Search">
+            <kbd>/</kbd>
+            <div class="pop" id="searchPop" role="listbox"></div>
+          </div>
+          <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode"></button>
+          <div style="position:relative">
+            <button class="icon-btn" id="bellBtn" aria-label="Notifications"><span class="ping"></span></button>
+            <div class="pop" id="bellPop"></div>
+          </div>
+          <div style="position:relative">
+            <button class="top-avatar" id="avatarBtn" aria-label="Account menu"><span class="avatar" id="topAvatar"></span></button>
+            <div class="pop" id="userPop" style="min-width:240px"></div>
+          </div>
+        </div>
+      </header>
+
+      <main class="view" id="view" tabindex="-1"></main>
+
+      <footer class="app-foot">
+        <span>© 2026 Athena Singapore · Adviser Workstation</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <div class="chart-tip" id="chartTip" role="tooltip"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pages/overview.js"></script>
+  <script src="js/pages/clients.js"></script>
+  <script src="js/pages/markets.js"></script>
+  <script src="js/pages/performance.js"></script>
+  <script>App.start();</script>
+</body>
+</html>

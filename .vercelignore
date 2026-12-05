@@ -1,0 +1,8 @@
+# Files that are not part of the website and should not be published on Vercel
+.env*
+.vercel
+.github/
+scraper/
+database/
+__pycache__/
+README.md

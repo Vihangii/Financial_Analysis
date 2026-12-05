@@ -1,0 +1,26 @@
+name: Daily data update (news + stock market)
+
+on:
+  schedule:
+    # GitHub uses UTC time. 23:07 UTC = 7:07 AM Singapore time, every day
+    - cron: "7 23 * * *"
+  workflow_dispatch:   # adds a "Run workflow" button so you can run it by hand
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        run: pip install -r scraper/requirements.txt
+
+      - name: Collect news and market data
+        run: python scraper/collect_data.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Athena · Sign in</title>
+  <meta name="description" content="Athena — the planning platform for financial advisers in Singapore.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/login.css">
+  <script src="js/auth.js"></script>
+  <script>if (Auth.session()) location.replace('app.html');</script>
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <div class="bg-img" role="img" aria-label="Marina Bay Sands and the Singapore skyline at night"></div>
+    <div class="bg-shade"></div>
+  </div>
+
+  <main class="stage">
+    <!-- Sign-in card -->
+    <section class="card" aria-labelledby="signin-title">
+      <div class="brand">
+        <span class="brand-mark" id="brandMark"></span>
+        <div>
+          <div class="brand-name">Athena</div>
+          <div class="brand-sub">Financial Adviser Portal</div>
+        </div>
+      </div>
+
+      <h1 id="signin-title" class="welcome">Welcome back</h1>
+      <p class="welcome-sub">Sign in to your adviser workstation.</p>
+
+      <form id="loginForm" novalidate>
+        <label class="field">
+          <span class="label">Email address</span>
+          <span class="input-wrap">
+            <span class="lead" data-icon="mail"></span>
+            <input id="email" type="email" autocomplete="username" placeholder="you@athena.com" required>
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="label">Password</span>
+          <span class="input-wrap">
+            <span class="lead" data-icon="lock"></span>
+            <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <button type="button" class="peek" id="peek" aria-label="Show password"></button>
+          </span>
+        </label>
+
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" id="remember" checked>
+            <span class="box"></span>
+            <span>Remember me</span>
+          </label>
+          <button type="button" class="link" id="forgot">Forgot password?</button>
+        </div>
+
+        <p class="error" id="error" role="alert" hidden></p>
+
+        <button class="btn-primary" type="submit" id="submit">
+          <span class="btn-label">Sign in</span>
+          <span class="btn-arrow" data-icon="arrowRight"></span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+
+        <div class="divider"><span>or</span></div>
+
+        <button class="btn-ghost" type="button" id="singpass">
+          <span class="sp-dot"></span> Sign in with Singpass
+        </button>
+      </form>
+
+      <p class="legal">© 2026 Athena Singapore. All rights reserved.</p>
+    </section>
+
+    <!-- Hero copy -->
+    <section class="hero" aria-label="About Athena">
+      <span class="accent-bar"></span>
+      <h2>The planning platform for <em>financial advisers</em> in Singapore</h2>
+      <p class="pillars">
+        <span>Clients</span><i></i><span>Products</span><i></i><span>Markets</span><i></i><span>Planning</span><i></i><span>Insights</span>
+      </p>
+    </section>
+  </main>
+
+  <!-- Market ticker tape -->
+  <div class="ticker" aria-label="Market snapshot (illustrative)">
+    <div class="ticker-track" id="tickerTrack"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>
