@@ -19,6 +19,11 @@ async function fetchRows(query) {
   return data;
 }
 
+function fetchEconomicRows() {
+  return fetchRows(supabaseClient.from('market_economic_data')
+    .select('metric_id,category,name,value,previous,unit,frequency,period,series,source_name,source_url,updated_at'));
+}
+
 function ensureConfigured() {
   if (SUPABASE_URL === 'https://YOUR_PROJECT_ID.supabase.co' || SUPABASE_PUBLISHABLE_KEY === 'sb_publishable_YOUR_KEY') {
     throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase-data.js.');
@@ -46,16 +51,21 @@ window.fetchLiveData = async function fetchLiveData() {
   try {
     ensureConfigured();
 
-    const [news, quotes, history] = await Promise.all([
+    const economicRequest = fetchEconomicRows().catch((error) => {
+      console.error('[Supabase] Failed to fetch official economic data:', error);
+      return null;
+    });
+    const [news, quotes, history, economic] = await Promise.all([
       fetchNewsRows(),
       fetchAllRows(() => supabaseClient.from('market_quotes')
         .select('ticker,name,category,price,change,change_pct,as_of,updated_at')),
       fetchAllRows(() => supabaseClient.from('market_history')
         .select('ticker,date,close')
         .order('date', { ascending: true })),
+      economicRequest,
     ]);
 
-    return { news, quotes, history };
+    return { news, quotes, history, economic };
   } catch (error) {
     console.error('[Supabase] Failed to fetch live dashboard data:', error);
     return null;

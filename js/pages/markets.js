@@ -268,6 +268,54 @@
     };
   }
 
+  const ECONOMIC_METRICS = ['gdp_yoy', 'headline_cpi_yoy', 'mas_core_inflation', 'unemployment_rate', 'industrial_production_yoy', 'nodx_yoy'];
+  const RATE_METRICS = ['sora_overnight', 'sora_3m', 't_bill_1y', 'sgs_2y', 'sgs_5y', 'sgs_10y', 'sgs_15y', 'sgs_20y'];
+  const macroValue = (value, unit) => `${Number(value).toFixed(2)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`;
+
+  function buildEconomicData(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const byId = Object.fromEntries(rows.map((row) => [row.metric_id, row]));
+    if (ECONOMIC_METRICS.concat(RATE_METRICS).some((id) => !byId[id])) {
+      console.warn('[Market & News] Official economic data is incomplete; showing demo macro data.');
+      return null;
+    }
+    const mapRecord = (row) => {
+      const value = Number(row.value);
+      const previous = Number(row.previous);
+      const series = Array.isArray(row.series)
+        ? row.series.map((point) => Number(point.value)).filter(Number.isFinite)
+        : [];
+      if (!Number.isFinite(value) || !Number.isFinite(previous) || !series.length) return null;
+      return {
+        name: row.name,
+        value: macroValue(value, row.unit),
+        prev: macroValue(previous, row.unit),
+        series,
+        period: row.period,
+        frequency: row.frequency,
+        sourceName: row.source_name,
+        sourceUrl: safeUrl(row.source_url),
+      };
+    };
+    const indicators = ECONOMIC_METRICS.map((id) => mapRecord(byId[id]));
+    const rates = RATE_METRICS.map((id) => {
+      const row = byId[id];
+      const mapped = mapRecord(row);
+      if (!mapped) return null;
+      return { ...mapped, chg: Number(row.value) - Number(row.previous) };
+    });
+    if (indicators.includes(null) || rates.includes(null)) {
+      console.warn('[Market & News] Official economic data contains invalid values; showing demo macro data.');
+      return null;
+    }
+    return {
+      indicators,
+      rates,
+      liveEconomic: true,
+      economicSources: rows,
+    };
+  }
+
   const pageLiveData = typeof window.fetchLiveData === 'function'
     ? window.fetchLiveData()
     : Promise.resolve(null);
@@ -319,7 +367,13 @@
           if (!history[row.ticker]) history[row.ticker] = [];
           if (row.close != null) history[row.ticker].push({ date: row.date, close: Number(row.close) });
         });
-        return { news: news && news.length ? news : null, market: quotes.length ? buildMarket(quotes, history) : null };
+        const economic = buildEconomicData(result.economic);
+        if (!(news && news.length) && !quotes.length && !economic) throw new Error('no live rows yet');
+        return {
+          news: news && news.length ? news : null,
+          market: quotes.length ? buildMarket(quotes, history) : null,
+          economic,
+        };
       })().catch((e) => {
         console.warn('[Market & News] live data unavailable, showing demo data:', e.message);
         livePromise = null; // try again next time the page opens
@@ -441,21 +495,28 @@
           const up = parseFloat(x.value) >= parseFloat(x.prev);
           return `<section class="card"><div class="k-label" style="color:var(--text-2);font-weight:600">${esc(x.name)}</div>
             <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:6px"><div><div class="k-value" style="font-size:30px;font-weight:800">${esc(x.value)}</div>
-            <div class="k-sub" style="color:var(--muted);font-size:12.5px">Previous ${esc(x.prev)} · ${x.unit === 'Q' ? 'quarterly' : 'monthly'}</div></div>
+            <div class="k-sub" style="color:var(--muted);font-size:12.5px">${M.liveEconomic ? `Previous ${esc(x.prev)} · ${esc(x.period)} · ${esc(x.frequency)}` : `Previous ${esc(x.prev)} · ${x.unit === 'Q' ? 'quarterly' : 'monthly'}`}</div></div>
             <span class="delta ${up ? 'up' : 'down'}">${icon(up ? 'triUp' : 'triDown', 11)}${up ? 'Higher' : 'Lower'}</span></div>
+            ${M.liveEconomic && x.sourceUrl ? `<div class="k-sub" style="font-size:11px;margin-top:5px"><a href="${esc(x.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(x.sourceName)}</a></div>` : ''}
             <div style="height:56px;margin-top:12px" id="ind${i}"></div></section>`;
-        }).join('')}</div><p style="color:var(--muted);font-size:12px;margin-top:12px">Last six readings shown. Illustrative figures for demo purposes.</p>`;
+        }).join('')}</div><p style="color:var(--muted);font-size:12px;margin-top:12px">${M.liveEconomic
+          ? 'Official indicators · last six available readings · values update at source release cadence, not in real time.'
+          : 'Illustrative demo data. Run database/add-economic-data.sql in Supabase, then run the daily GitHub Actions workflow to load official figures.'}</p>`;
         M.indicators.forEach((x, i) => Charts.spark($('#ind' + i, view), x.series, { color: 'var(--series-1)', height: 56 }));
       };
 
       const rates = () => {
         const max = Math.max(...M.rates.map((r) => parseFloat(r.value)));
-        body().innerHTML = `<div class="grid g-main-side"><section class="card"><div class="card-head"><h3>Singapore rates & yields</h3><span class="badge outline">As of 27 Nov 2026</span></div>
+        const asOf = M.liveEconomic && M.rates.length ? M.rates[0].period : 'Demo values';
+        body().innerHTML = `<div class="grid g-main-side"><section class="card"><div class="card-head"><h3>Singapore rates & yields</h3><span class="badge outline">${M.liveEconomic ? `As of ${esc(asOf)}` : esc(asOf)}</span></div>
           <div class="table-wrap"><table class="tbl"><thead><tr><th>Benchmark</th><th class="r">Rate</th><th class="r">Change (pp)</th></tr></thead><tbody>
           ${M.rates.map((r) => { const c = parseFloat(r.chg); return `<tr><td><b style="font-weight:600">${esc(r.name)}</b></td><td class="r num"><b>${esc(r.value)}</b></td><td class="r">${c === 0 ? '<span class="delta flat">0.00</span>' : delta(c, 2, '')}</td></tr>`; }).join('')}</tbody></table></div></section>
           <section class="card"><div class="card-head"><h3>Yield ladder</h3><p>Rate, % p.a.</p></div>
           ${M.rates.map((r) => `<div class="hbar"><span>${esc(r.name.replace(' (overnight)', '').replace('Compounded ', ''))}</span><span class="track"><i style="width:${(parseFloat(r.value) / max) * 100}%"></i></span><span class="v">${esc(r.value)}</span></div>`).join('')}
-          <div class="insight-box" style="margin-top:14px">${icon('bulb', 20)}<span>With SORA drifting lower, a 24-month FD at 2.95% or the SSB tranche can lock in yield for conservative clients.</span></div></section></div>`;
+          <div class="insight-box" style="margin-top:14px">${icon('bulb', 20)}<span>${M.liveEconomic
+            ? 'Monthly official observations from SingStat. Changes compare the latest reading with the prior month.'
+            : 'Illustrative demo rates. Apply the economic-data migration and run the daily workflow to load official benchmarks.'}</span></div></section></div>
+          ${M.liveEconomic ? `<p style="color:var(--muted);font-size:12px;margin-top:12px">Source: <a href="${esc(safeUrl(M.economicSources.find((row) => row.category === 'rate').source_url))}" target="_blank" rel="noopener noreferrer">SingStat Table Builder</a> · monthly observations, not real-time rates.</p>` : ''}`;
       };
 
       const research = () => {
@@ -494,8 +555,8 @@
       // Show live data where it loaded; fall back to the demo data for anything that didn't
       loadLive().then((live) => {
         if (!view.isConnected) return; // user already moved to another page
-        if (live) M = { ...D.market, ...(live.market || {}), news: live.news || D.market.news };
-        const label = live && live.market && live.news ? 'Supabase data' : live && live.news ? 'Live news · demo prices' : live ? 'Daily prices · demo news' : 'Demo data';
+        if (live) M = { ...D.market, ...(live.market || {}), ...(live.economic || {}), news: live.news || D.market.news };
+        const label = live && live.market && live.news ? 'Live news & markets' : live && live.news ? 'Live news · demo prices' : live && live.market ? 'Daily prices · demo news' : 'Demo data';
         source = { label: M.asOf && live && live.market ? `${label} · ${M.asOf}` : label, cls: live ? 'green' : 'amber', icon: live ? 'activity' : 'alert' };
         draw();
       });

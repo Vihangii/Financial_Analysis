@@ -39,13 +39,31 @@ create table if not exists market_history (
   primary key (ticker, date)                  -- one price per ticker per day
 );
 
+-- 4. Latest official Singapore indicators and interest-rate benchmarks
+create table if not exists market_economic_data (
+  metric_id   text primary key,
+  category    text not null check (category in ('indicator', 'rate')),
+  name        text not null,
+  value       numeric not null,
+  previous    numeric not null,
+  unit        text not null,
+  frequency   text not null,
+  period      text not null,
+  series      jsonb not null default '[]'::jsonb,
+  source_name text not null,
+  source_url  text not null,
+  updated_at  timestamptz not null default now()
+);
+
 -- ------------------------------------------------------------
 -- Security: dashboard can READ, only the scraper (service key) can WRITE
 -- ------------------------------------------------------------
 alter table news           enable row level security;
 alter table market_quotes  enable row level security;
 alter table market_history enable row level security;
+alter table market_economic_data enable row level security;
 
 create policy "Public read news"           on news           for select using (true);
 create policy "Public read market_quotes"  on market_quotes  for select using (true);
 create policy "Public read market_history" on market_history for select using (true);
+create policy "Public read market_economic_data" on market_economic_data for select using (true);

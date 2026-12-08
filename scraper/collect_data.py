@@ -5,6 +5,7 @@ Runs every morning (GitHub Actions) and saves REAL data to Supabase:
   1. Singapore financial news  -> table "news"
   2. Stock market data (STI, SGX stocks, REITs, exchange rates)
                                -> tables "market_quotes" and "market_history"
+  3. Singapore indicators and rates -> table "market_economic_data"
 
 Run locally:
   pip install -r scraper/requirements.txt
@@ -22,6 +23,7 @@ import feedparser
 import yfinance as yf
 from bs4 import BeautifulSoup
 from supabase import create_client
+from macro_data import collect_macro_data
 
 # ------------------------------------------------------------------
 # Settings - edit these lists to add/remove sources
@@ -187,6 +189,14 @@ def main():
         for i in range(0, len(history), 500):
             sb.table("market_history").upsert(history[i:i + 500], on_conflict="ticker,date").execute()
     print(f"Saved {len(quotes)} quotes and {len(history)} history rows")
+
+    try:
+        macro = collect_macro_data()
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        print(f"[macro] Official data collection FAILED: {error}")
+    else:
+        sb.table("market_economic_data").upsert(macro, on_conflict="metric_id").execute()
+        print(f"Saved {len(macro)} official economic indicators and rates")
 
     if not news and not quotes:
         raise SystemExit("Nothing was collected - check the logs above.")
