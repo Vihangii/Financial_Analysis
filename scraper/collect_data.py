@@ -13,8 +13,10 @@ Run locally:
 """
 
 import os
+import re
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import feedparser
 import yfinance as yf
@@ -74,6 +76,31 @@ def clean_text(html, limit=250):
     return text[:limit] + ("..." if len(text) > limit else "")
 
 
+def classify_news_region(entry):
+    """Classify clearly Singapore-focused articles; treat other coverage as global."""
+    url_path = urlparse(entry.get("link", "")).path.lower()
+    categories = " ".join(
+        str(tag.get("term", "")) for tag in entry.get("tags", [])
+    ).lower()
+    if re.search(r"(^|/)singapore(/|$)", url_path) or "singapore" in categories:
+        return "singapore"
+    if re.search(r"(^|/)international(/|$)", url_path) or any(
+        label in categories for label in ("international", "world", "asean")
+    ):
+        return "global"
+
+    text = " ".join((
+        entry.get("title", ""),
+        BeautifulSoup(entry.get("summary", "") or "", "html.parser").get_text(" ", strip=True),
+    ))
+    singapore_topics = re.compile(
+        r"\b(singapore|singaporean|singdollar|sgx|mas|cpf|hdb|sora|"
+        r"dbs|ocbc|uob|singtel|singapore airlines|capitalland)\b",
+        re.IGNORECASE,
+    )
+    return "singapore" if singapore_topics.search(text) else "global"
+
+
 # ------------------------------------------------------------------
 # 1. NEWS
 # ------------------------------------------------------------------
@@ -90,6 +117,7 @@ def collect_news():
                     "url": entry.link.strip(),
                     "summary": clean_text(entry.get("summary")),
                     "source": feed_info["source"],
+                    "region": classify_news_region(entry),
                     "published_at": to_iso(entry.get("published_parsed") or entry.get("updated_parsed")),
                 })
             print(f"[news] {feed_info['source']}: {len(feed.entries[:ARTICLES_PER_FEED])} articles")

@@ -10,9 +10,13 @@ create table if not exists news (
   url           text unique not null,        -- unique = no duplicate articles
   summary       text,
   source        text,
+  region        text not null default 'global',
   published_at  timestamptz,
   scraped_at    timestamptz default now()
 );
+
+create index if not exists news_region_published_at_idx
+  on news (region, published_at desc);
 
 -- 2. Latest price for each stock / index / currency (one row per ticker)
 create table if not exists market_quotes (

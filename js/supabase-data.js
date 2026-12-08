@@ -27,7 +27,7 @@ function ensureConfigured() {
 
 function fetchNewsRows() {
   return fetchRows(supabaseClient.from('news')
-    .select('id,title,url,summary,source,published_at,scraped_at')
+    .select('id,title,url,summary,source,region,published_at,scraped_at')
     .order('published_at', { ascending: false })
     .limit(40));
 }

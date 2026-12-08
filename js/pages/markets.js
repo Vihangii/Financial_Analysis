@@ -218,7 +218,7 @@
     const when = a.published_at ? new Date(a.published_at) : null;
     return {
       id: hashId(a.url || a.title), live: true, title: a.title, url: safeUrl(a.url), summary: a.summary || '',
-      cat: a.source || 'News', icon: style[1], tone: style[2],
+      cat: a.source || 'News', region: a.region === 'singapore' ? 'singapore' : 'global', icon: style[1], tone: style[2],
       date: when && !isNaN(when) ? when.toLocaleDateString('en-SG', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Singapore' }) : '',
     };
   }
@@ -412,13 +412,28 @@
       const news = () => {
         const cats = ['All', ...new Set(M.news.map((n) => n.cat))];
         let cat = 'All';
-        body().innerHTML = `<section class="card"><div class="card-head"><h3>News & Analysis</h3><div class="filters" id="nCats"></div></div><div class="list" id="nList"></div></section>`;
+        let region = 'all';
+        body().innerHTML = `<section class="card"><div class="card-head"><h3>News & Analysis</h3>
+          <div class="filters" style="justify-content:flex-end">
+            <label for="nRegion" class="sr-only">Filter news by region</label>
+            <select class="select" id="nRegion" aria-label="Filter news by region">
+              <option value="all">All regions</option>
+              <option value="singapore">Singapore</option>
+              <option value="global">Global</option>
+            </select>
+            <div class="filters" id="nCats" aria-label="Filter news by publisher"></div>
+          </div></div><div class="list" id="nList"></div></section>`;
         const draw = () => {
           $('#nCats', view).innerHTML = cats.map((c) => `<button class="chip ${c === cat ? 'on' : ''}" data-ncat="${esc(c)}" style="height:32px;${c === cat ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(c)}</button>`).join('');
-          $('#nList', view).innerHTML = M.news.filter((n) => cat === 'All' || n.cat === cat).map((n) => newsRow(n, true)).join('');
+          const filtered = M.news.filter((n) =>
+            (region === 'all' || n.region === region) && (cat === 'All' || n.cat === cat));
+          $('#nList', view).innerHTML = filtered.length
+            ? filtered.map((n) => newsRow(n, true)).join('')
+            : `<div class="empty">${icon('file', 32)}No ${region === 'all' ? '' : `${region} `}news matches these filters.</div>`;
         };
         draw();
         $('#nCats', view).addEventListener('click', (e) => { const b = e.target.closest('[data-ncat]'); if (b) { cat = b.dataset.ncat; draw(); } });
+        $('#nRegion', view).addEventListener('change', (e) => { region = e.target.value; draw(); });
       };
 
       const indicators = () => {

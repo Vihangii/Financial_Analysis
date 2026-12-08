@@ -49,5 +49,6 @@ assets/               login photo and favicon
 
 - **Demo only:** credentials are checked in the browser, which is not secure. Put a real identity provider in front of this before any production use.
 - Market quotes, price history and news are loaded from Supabase and shown on both the Dashboard and Market & News page. News is checked every five minutes while the app is open; quotes and history are fetched when the app loads. Stock prices are daily closes, not intraday real-time quotes. Client, portfolio, AUM, sales, goals, activity, product, economic-calendar and other business figures remain illustrative demo data from `js/data.js`.
+- The News & Analysis tab can filter articles by Singapore or Global and by publisher. Run `database/add-news-region.sql` once in Supabase SQL Editor before deploying this filter; the scraper assigns article region from feed categories, URL path and Singapore-focused terms.
 - The GitHub Actions workflow `.github/workflows/daily-update.yml` runs the data scraper daily at 7:07 AM Singapore time.
 - Changes you make (added clients, case progress, bookmarks, preferences) are saved in `localStorage`. **Settings → Demo data → Reset** clears them.
