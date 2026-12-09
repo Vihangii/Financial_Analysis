@@ -698,9 +698,8 @@
         $('#nRegion', view).value = st.region;
         const draw = () => {
           $('#nTopics', view).innerHTML = NEWS_TOPICS.map(({ id, label }) => {
-            const count = id === 'all' ? M.news.length : M.news.filter((item) => newsTopic(item) === id).length;
             const selected = id === st.topic;
-            return `<button class="chip ${selected ? 'on' : ''}" data-news-topic="${id}" aria-pressed="${selected}" style="height:32px;${selected ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(label)} <small>(${count})</small></button>`;
+            return `<button class="chip ${selected ? 'on' : ''}" data-news-topic="${id}" aria-pressed="${selected}" style="height:32px;${selected ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(label)}</button>`;
           }).join('');
           const cats = ['all', ...new Set(M.news.map((n) => n.cat))];
           $('#nCats', view).innerHTML = cats.map((c) => {

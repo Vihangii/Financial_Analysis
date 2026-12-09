@@ -11,11 +11,9 @@
         if (source) source.textContent = 'Supabase news';
       }
       const topics = $('#dashboardNewsTopics', view);
-      if (topics && view.isConnected && App.newsTopics && App.newsTopicFor) {
-        const articles = news || [];
+      if (topics && view.isConnected && App.newsTopics) {
         topics.innerHTML = App.newsTopics.map(({ id, label }) => {
-          const count = id === 'all' ? articles.length : articles.filter((article) => App.newsTopicFor(article) === id).length;
-          return `<button class="chip" data-dashboard-news-topic="${id}" aria-label="${esc(label)} news (${count})">${esc(label)} <small>(${count})</small></button>`;
+          return `<button class="chip" data-dashboard-news-topic="${id}">${esc(label)}</button>`;
         }).join('');
       }
     };
