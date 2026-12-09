@@ -208,6 +208,36 @@
     [/\b(trade|export|shipping|port|tariff)\b/i, 'ship', ['#134e4a', '#2dd4bf']],
     [/\b(bond|ssb|t-bill|yield|cpf|srs)\b/i, 'shield', ['#312e81', '#818cf8']],
   ];
+  const NEWS_TOPICS = [
+    { id: 'all', label: 'All news' },
+    { id: 'markets', label: 'Markets' },
+    { id: 'economy', label: 'Economy' },
+    { id: 'business', label: 'Business' },
+    { id: 'banking', label: 'Banking' },
+    { id: 'property', label: 'Property' },
+    { id: 'technology', label: 'Technology' },
+    { id: 'weather', label: 'Weather' },
+    { id: 'travel', label: 'Travel' },
+    { id: 'other', label: 'Other' },
+  ];
+  const NEWS_TOPIC_IDS = new Set(NEWS_TOPICS.map((topic) => topic.id));
+  const NEWS_TOPIC_RULES = [
+    ['weather', /\b(weather|rain(?:fall)?|thunderstorms?|storms?|flash floods?|flood warnings?|floodwaters?|flood(?:ing)? (?:in|across|after|from|following)|monsoon|temperature|heatwave|haze|drought|forecast|typhoons?|cyclones?)\b/i],
+    ['banking', /\b(banks?|banking|dbs|ocbc|uob|lending|loans?|credit|deposits?)\b/i],
+    ['property', /\b(property|real estate|housing|hdb|condos?|rent(?:al)?|home prices?|landlords?)\b/i],
+    ['technology', /\b(technology|tech|artificial intelligence|ai|digital|cyber|software|semiconductors?|chips?|data centers?)\b/i],
+    ['travel', /\b(travel|tourism|tourists?|airlines?|airports?|aviation|hotels?|cruises?|flights?|transport|rail)\b/i],
+    ['economy', /\b(economy|economic|gdp|inflation|cpi|growth|unemployment|employment|jobs?|mas|monetary|exports?|trade deficit|consumer prices?|cost of living|interest rates?)\b/i],
+    ['markets', /\b(sgx|stocks?|shares?|equities|markets?|trading|investors?|investment|funds?|reits?|bonds?|yields?|ipos?|dividends?|earnings)\b/i],
+    ['business', /\b(business|companies|company|corporate|mergers?|acquisitions?|ceos?|revenue|profits?|sales|retail|supply chain)\b/i],
+  ];
+  function newsTopic(article) {
+    const text = `${article && article.title || ''} ${article && article.summary || ''}`;
+    const match = NEWS_TOPIC_RULES.find(([, pattern]) => pattern.test(text));
+    return match ? match[0] : 'other';
+  }
+  App.newsTopics = NEWS_TOPICS;
+  App.newsTopicFor = newsTopic;
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch (e) { return null; } };
   const parseDay = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
   const hashId = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'live-' + (h >>> 0).toString(36); };
@@ -565,7 +595,12 @@
     title: 'Market & News',
     sub: 'Stay updated with Singapore market movements, economic indicators and financial news.',
     render(view, params) {
-      const st = { tab: MTABS.some((t) => t[0] === params.tab) ? params.tab : 'overview' };
+      const st = {
+        tab: MTABS.some((t) => t[0] === params.tab) ? params.tab : 'overview',
+        topic: NEWS_TOPIC_IDS.has(params.topic) ? params.topic : 'all',
+        region: 'all',
+        publisher: 'all',
+      };
       view.innerHTML = `<div class="tabs" id="mTabs"></div><div id="mBody"><section class="card"><div class="empty">${icon('refresh', 36)}Loading market data…</div></section></div>`;
       let M = { ...D.market, liveQuotes: [], liveQuoteError: false }; // live quotes have a no-demo empty state
       let source = null;
@@ -638,9 +673,6 @@
       };
 
       const news = () => {
-        const cats = ['All', ...new Set(M.news.map((n) => n.cat))];
-        let cat = 'All';
-        let region = 'all';
         body().innerHTML = `<section class="card"><div class="card-head"><h3>News & Analysis</h3>
           <div class="filters" style="justify-content:flex-end">
             <label for="nRegion" class="sr-only">Filter news by region</label>
@@ -649,19 +681,43 @@
               <option value="singapore">Singapore</option>
               <option value="global">Global</option>
             </select>
-            <div class="filters" id="nCats" aria-label="Filter news by publisher"></div>
           </div></div><div class="list" id="nList"></div></section>`;
+        const card = body().firstElementChild;
+        const topicBar = document.createElement('div');
+        topicBar.className = 'filters';
+        topicBar.id = 'nTopics';
+        topicBar.setAttribute('aria-label', 'Filter news by topic');
+        topicBar.style.marginBottom = '12px';
+        card.insertBefore(topicBar, $('#nList', card));
+        const publisherBar = document.createElement('div');
+        publisherBar.className = 'filters';
+        publisherBar.id = 'nCats';
+        publisherBar.setAttribute('aria-label', 'Filter news by publisher');
+        publisherBar.style.marginBottom = '12px';
+        card.insertBefore(publisherBar, $('#nList', card));
+        $('#nRegion', view).value = st.region;
         const draw = () => {
-          $('#nCats', view).innerHTML = cats.map((c) => `<button class="chip ${c === cat ? 'on' : ''}" data-ncat="${esc(c)}" style="height:32px;${c === cat ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(c)}</button>`).join('');
+          $('#nTopics', view).innerHTML = NEWS_TOPICS.map(({ id, label }) => {
+            const count = id === 'all' ? M.news.length : M.news.filter((item) => newsTopic(item) === id).length;
+            const selected = id === st.topic;
+            return `<button class="chip ${selected ? 'on' : ''}" data-news-topic="${id}" aria-pressed="${selected}" style="height:32px;${selected ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(label)} <small>(${count})</small></button>`;
+          }).join('');
+          const cats = ['all', ...new Set(M.news.map((n) => n.cat))];
+          $('#nCats', view).innerHTML = cats.map((c) => {
+            const selected = c === st.publisher;
+            const label = c === 'all' ? 'All publishers' : c;
+            return `<button class="chip ${selected ? 'on' : ''}" data-news-publisher="${esc(c)}" aria-pressed="${selected}" style="height:32px;${selected ? 'border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)' : ''}">${esc(label)}</button>`;
+          }).join('');
           const filtered = M.news.filter((n) =>
-            (region === 'all' || n.region === region) && (cat === 'All' || n.cat === cat));
+            (st.region === 'all' || n.region === st.region) &&
+            (st.topic === 'all' || newsTopic(n) === st.topic) &&
+            (st.publisher === 'all' || n.cat === st.publisher));
           $('#nList', view).innerHTML = filtered.length
             ? filtered.map((n) => newsRow(n, true)).join('')
-            : `<div class="empty">${icon('file', 32)}No ${region === 'all' ? '' : `${region} `}news matches these filters.</div>`;
+            : `<div class="empty">${icon('file', 32)}No ${st.topic === 'all' ? '' : `${esc(NEWS_TOPICS.find((item) => item.id === st.topic).label.toLowerCase())} `}news matches these filters.</div>`;
         };
         draw();
-        $('#nCats', view).addEventListener('click', (e) => { const b = e.target.closest('[data-ncat]'); if (b) { cat = b.dataset.ncat; draw(); } });
-        $('#nRegion', view).addEventListener('change', (e) => { region = e.target.value; draw(); });
+        $('#nRegion', view).addEventListener('change', (e) => { st.region = e.target.value; draw(); });
       };
 
       const indicators = () => {
@@ -716,6 +772,15 @@
         }
       };
       view.addEventListener('click', (e) => {
+        const topic = e.target.closest('[data-news-topic]');
+        if (topic) {
+          st.topic = topic.dataset.newsTopic;
+          st.tab = 'news';
+          history.replaceState(null, '', `#/market?tab=news&topic=${st.topic}`);
+          return news();
+        }
+        const publisher = e.target.closest('[data-news-publisher]');
+        if (publisher) { st.publisher = publisher.dataset.newsPublisher; return news(); }
         const t = e.target.closest('[data-mtab]'); if (t) { st.tab = t.dataset.mtab; history.replaceState(null, '', `#/market?tab=${st.tab}`); return source ? draw() : drawTabs(); }
         const r = e.target.closest('[data-read]');
         if (r) {

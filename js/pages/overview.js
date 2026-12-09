@@ -10,9 +10,18 @@
         const source = sourceSelector && $(sourceSelector, view);
         if (source) source.textContent = 'Supabase news';
       }
+      const topics = $('#dashboardNewsTopics', view);
+      if (topics && view.isConnected && App.newsTopics && App.newsTopicFor) {
+        const articles = news || [];
+        topics.innerHTML = App.newsTopics.map(({ id, label }) => {
+          const count = id === 'all' ? articles.length : articles.filter((article) => App.newsTopicFor(article) === id).length;
+          return `<button class="chip" data-dashboard-news-topic="${id}" aria-label="${esc(label)} news (${count})">${esc(label)} <small>(${count})</small></button>`;
+        }).join('');
+      }
     };
     window.updateLiveNewsView = render;
     if (App.liveNewsPromise) App.liveNewsPromise.then(render);
+    render(App.newsData || D.market.news);
   }
 
   /* ---------- shared derived numbers ---------- */
@@ -276,8 +285,10 @@
             <div id="dashboardMarketGrid" class="grid g-5"><div class="empty" style="grid-column:1/-1">${icon('refresh', 30)}Loading delayed quotes…</div></div>
           </section>
           <section class="card">
-            <div class="card-head"><div><h3>Latest Financial News</h3><p>Recent stories from the connected news feed</p></div>
-              <span id="dashboardNewsSource" class="badge outline">Demo stories</span></div>
+            <div class="card-head"><div><h3>Latest Financial News</h3><p>Choose a topic to browse related stories</p></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="dashboardNewsSource" class="badge outline">Demo stories</span>
+                <button class="link-btn" data-dashboard-all-news>View all ${icon('arrowRight', 15)}</button></div></div>
+            <div class="filters" id="dashboardNewsTopics" aria-label="Browse news by topic" style="margin-bottom:12px"></div>
             <div class="list" id="dashboardNewsList">${D.market.news.slice(0, 3).map(newsItem).join('')}</div>
           </section>
         </div>
@@ -379,6 +390,9 @@
         drawAum(+b.dataset.r);
       });
       view.addEventListener('click', (e) => {
+        const topic = e.target.closest('[data-dashboard-news-topic]');
+        if (topic) return go('market', { tab: 'news', topic: topic.dataset.dashboardNewsTopic });
+        if (e.target.closest('[data-dashboard-all-news]')) return go('market', { tab: 'news' });
         const o = e.target.closest('[data-opp]'); if (o) return go(o.dataset.opp, JSON.parse(o.dataset.params));
         const g = e.target.closest('[data-go]'); if (g) return go(g.dataset.go);
         const c = e.target.closest('[data-client]'); if (c) return go('crm', { client: c.dataset.client });
