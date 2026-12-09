@@ -628,7 +628,7 @@
             <div class="k-sub" style="font-size:12.5px">${delta(c.pct)}${c.key === 'STI' || c.key === 'REIT' ? ` <span class="num" style="color:var(--muted)">(${c.abs >= 0 ? '+' : ''}${c.abs.toFixed(2)})</span>` : ''}</div>
             <div class="t-spark" id="tk${i}"></div></div>`).join('')}</div>
           <div class="grid g-3-uneven mt">
-            <section class="card"><div class="card-head"><h3>STI Performance</h3><div class="seg-ctl" id="stiRange">${(M.sti.live ? ['1W', '1M', '3M'] : ['1D', '1W', '1M', '3M', '6M', '1Y', 'YTD']).map((r) => `<button class="${r === '3M' ? 'on' : ''}" data-r="${r}">${r}</button>`).join('')}</div></div>
+            <section class="card"><div class="card-head"><h3>STI Performance</h3><div class="seg-ctl" id="stiRange">${(M.sti.live ? ['1W', '1M', '3M', '1Y'] : ['1D', '1W', '1M', '3M', '6M', '1Y', 'YTD']).map((r) => `<button class="${r === '3M' ? 'on' : ''}" data-r="${r}">${r}</button>`).join('')}</div></div>
               <div id="stiChart"></div><p style="margin:8px 0 0;font-size:12px;color:var(--muted)">${M.sti.live ? `Daily closing prices${M.asOf ? ` · as of ${esc(M.asOf)}` : ''} · Yahoo Finance` : `As of ${esc(M.asOf)} · illustrative`}</p></section>
             <section class="card"><div class="card-head"><h3>${M.sti.live ? 'Top Movers (SGX)' : 'Top Movers (STI)'}</h3><div class="seg-ctl light" id="movTog"><button class="on" data-mv="g">Gainers</button><button data-mv="l">Losers</button></div></div><div id="movers"></div></section>
             <section class="card"><div class="card-head"><h3 style="display:flex;gap:8px;align-items:center"><span style="color:var(--violet)">${icon('sparkles', 20)}</span>Market Insights</h3></div>
@@ -655,7 +655,7 @@
           let labels, values, fmtX, fmtTip;
           if (M.sti.live) {
             if (M.sti.values.length < 2) { $('#stiChart', view).innerHTML = `<div class="empty">${icon('activity', 36)}STI price history isn’t available yet — it fills in after the daily update runs.</div>`; return; }
-            const n = { '1W': 5, '1M': 22, '3M': 66 }[r] || M.sti.values.length;
+            const n = { '1W': 5, '1M': 22, '3M': 66, '1Y': 252 }[r] || M.sti.values.length;
             labels = M.sti.dates.slice(-n); values = M.sti.values.slice(-n);
             fmtX = (d) => F.dateShort(d); fmtTip = (d) => F.date(d);
           } else if (r === '1D') {

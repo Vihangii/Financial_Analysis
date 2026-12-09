@@ -78,6 +78,58 @@ async function fetchYahooQuote(symbol: string) {
   throw new Error('Yahoo Finance returned no non-null minute close');
 }
 
+async function fetchYahooHistory(symbol: string) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1y`;
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    },
+    signal: AbortSignal.timeout(12000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Yahoo Finance returned HTTP ${response.status}`);
+  }
+
+  const body = await response.json() as YahooChartResponse;
+  if (body.chart?.error) {
+    throw new Error(body.chart.error.description || 'Yahoo Finance returned a chart error');
+  }
+
+  const result = body.chart?.result?.[0];
+  const timestamps = result?.timestamp || [];
+  const closes = result?.indicators?.quote?.[0]?.close || [];
+  const dateFormatter = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Asia/Singapore',
+  });
+  const rows: Array<{ ticker: string; date: string; close: number }> = [];
+
+  for (let index = 0; index < Math.min(timestamps.length, closes.length); index += 1) {
+    const close = closes[index];
+    const timestamp = timestamps[index];
+    if (typeof close !== 'number' || !Number.isFinite(close) ||
+        typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+      continue;
+    }
+
+    rows.push({
+      ticker: symbol,
+      date: dateFormatter.format(new Date(timestamp * 1000)),
+      close,
+    });
+  }
+
+  if (rows.length < 2) {
+    throw new Error('Yahoo Finance returned insufficient daily history');
+  }
+
+  return rows;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== 'POST') {
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
@@ -95,9 +147,30 @@ Deno.serve(async (request) => {
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
 
+    const forceHistoryRefresh = request.headers.get('x-refresh-sti-history') === 'true';
+    const now = new Date();
+    // The close-minute cron job runs at 17:00 Singapore time (09:00 UTC).
+    const isScheduledClose = now.getUTCHours() === 9;
     let updated = 0;
     let unchanged = 0;
+    let historyRowsUpdated: number | null = null;
     const failures: Array<{ symbol: string; error: string }> = [];
+    const historyRefresh = forceHistoryRefresh || isScheduledClose
+      ? fetchYahooHistory('^STI')
+        .then(async (history) => {
+          const { error } = await supabase
+            .from('market_history')
+            .upsert(history, { onConflict: 'ticker,date' });
+
+          if (error) throw error;
+          historyRowsUpdated = history.length;
+        })
+        .catch((error) => {
+          const message = errorMessage(error);
+          console.error(`[refresh-quotes] ^STI history failed: ${message}`);
+          failures.push({ symbol: '^STI history', error: message });
+        })
+      : Promise.resolve();
 
     for (const symbol of TICKERS) {
       try {
@@ -123,11 +196,14 @@ Deno.serve(async (request) => {
       }
     }
 
+    await historyRefresh;
+
     const result = {
       status: failures.length ? 'partial' : 'ok',
       attempted: TICKERS.length,
       updated,
       unchanged,
+      historyRowsUpdated,
       failed: failures.length,
       failures,
     };
