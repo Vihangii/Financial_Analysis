@@ -270,10 +270,10 @@
       view.innerHTML = `
         <div class="grid g-main-side">
           <section class="card">
-            <div class="card-head"><div><h3>SGX & FX Watchlist</h3><p>Latest daily market prices · not intraday streaming</p></div>
+            <div class="card-head"><div><h3>SGX Delayed Quotes</h3><p>Yahoo Finance · delayed data; delay varies and is often about 8–13 minutes.</p></div>
               <button class="link-btn" data-go="market">Market details ${icon('arrowRight', 15)}</button></div>
-            <div id="dashboardMarketSource" class="badge outline" style="margin-bottom:12px">Loading Supabase prices…</div>
-            <div id="dashboardMarketGrid" class="grid g-5"><div class="empty">${icon('refresh', 30)}Loading market data…</div></div>
+            <div id="dashboardMarketSource" class="quote-feed-status" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
+            <div id="dashboardMarketGrid" class="grid g-5"><div class="empty" style="grid-column:1/-1">${icon('refresh', 30)}Loading delayed quotes…</div></div>
           </section>
           <section class="card">
             <div class="card-head"><div><h3>Latest Financial News</h3><p>Recent stories from the connected news feed</p></div>
@@ -281,8 +281,6 @@
             <div class="list" id="dashboardNewsList">${D.market.news.slice(0, 3).map(newsItem).join('')}</div>
           </section>
         </div>
-        <div class="insight-box" role="note" style="margin-top:16px">${icon('alert', 20)}<span><b>Demo business data:</b> client, portfolio, AUM, sales, goals, and activity figures below are illustrative and are not connected to your real business records.</span></div>
-
         <div class="grid g-4">
           ${kpi('users', 'Total Clients', t.count, `<span class="delta up">${icon('arrowUp', 13)}+${t.newThisMonth}</span> this month`, '', 'spk1')}
           ${kpi('layers', 'Assets Under Advisory', F.sgd(t.aum), `${delta(mom, 1)} MoM`, '', 'spk2')}
@@ -338,23 +336,26 @@
         App.loadLiveMarket().then((live) => {
           if (!view.isConnected) return;
           const market = live && live.market;
-          const grid = $('#dashboardMarketGrid', view);
-          const source = $('#dashboardMarketSource', view);
-          if (!market || !market.cards || !market.cards.length) {
-            source.textContent = 'Live market prices unavailable';
-            grid.innerHTML = `<div class="empty">${icon('alert', 30)}Could not load market prices. Check the Market & News page or browser console.</div>`;
+          if (typeof App.startLiveQuoteFeed !== 'function' || typeof App.renderLiveQuoteFeed !== 'function') {
+            $('#dashboardMarketSource', view).textContent = 'Delayed quote display is unavailable';
+            $('#dashboardMarketGrid', view).innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('alert', 30)}The quote display helper did not load.</div>`;
             return;
           }
-          source.textContent = `Daily close · ${market.asOf || 'date unavailable'}`;
-          grid.innerHTML = market.cards.map((c) => `<div class="card ticker-card">
-            <div class="t-name">${esc(c.name)}</div>
-            <div class="t-val">${F.num(c.value, c.dec)}${esc(c.unit || '')}</div>
-            <div class="k-sub" style="font-size:12.5px">${delta(c.pct)}</div>
-          </div>`).join('');
+          App.startLiveQuoteFeed(
+            view,
+            market && market.liveQuotes || [],
+            (rows, error) => App.renderLiveQuoteFeed(
+              $('#dashboardMarketSource', view),
+              $('#dashboardMarketGrid', view),
+              rows,
+              error,
+            ),
+            !live || !market || market.liveQuoteError,
+          );
         });
       } else {
         $('#dashboardMarketSource', view).textContent = 'Live market data unavailable';
-        $('#dashboardMarketGrid', view).innerHTML = `<div class="empty">${icon('alert', 30)}Market data helper is not loaded.</div>`;
+        $('#dashboardMarketGrid', view).innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('alert', 30)}Market data helper is not loaded.</div>`;
       }
 
       Charts.spark($('#spk1', view), [98, 103, 107, 110, 114, 118, 121, 125, t.count], { color: 'var(--series-1)' });

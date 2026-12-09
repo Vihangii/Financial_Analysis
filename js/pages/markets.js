@@ -211,6 +211,163 @@
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch (e) { return null; } };
   const parseDay = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
   const hashId = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'live-' + (h >>> 0).toString(36); };
+  const quoteTimestampFormat = new Intl.DateTimeFormat('en-SG', {
+    timeZone: 'Asia/Singapore', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const quoteTimeFormat = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+
+  function normalizeQuoteRows(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows.map((row) => {
+      if (!row || !row.symbol || row.price == null || row.prev_close == null || row.change == null || !row.quote_ts) return null;
+      const price = Number(row.price);
+      const previousClose = Number(row.prev_close);
+      const change = Number(row.change);
+      const quoteTime = Date.parse(row.quote_ts);
+      if (!Number.isFinite(price) || !Number.isFinite(previousClose) || previousClose <= 0 ||
+          !Number.isFinite(change) || !Number.isFinite(quoteTime)) return null;
+      return {
+        ...row,
+        price,
+        prev_close: previousClose,
+        change,
+        change_pct: change / previousClose * 100,
+      };
+    }).filter(Boolean).sort((a, b) => a.symbol.localeCompare(b.symbol));
+  }
+
+  function quoteMarketStatus(rows, now = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Singapore', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(now);
+    const part = (type) => parts.find((item) => item.type === type).value;
+    const minuteOfDay = Number(part('hour')) * 60 + Number(part('minute'));
+    const weekday = !['Sat', 'Sun'].includes(part('weekday'));
+    const marketOpen = weekday && (
+      (minuteOfDay >= 9 * 60 && minuteOfDay < 12 * 60) ||
+      (minuteOfDay >= 13 * 60 && minuteOfDay < 17 * 60)
+    );
+    const newest = rows.reduce((latest, row) => {
+      const time = Date.parse(row.quote_ts);
+      return time > latest ? time : latest;
+    }, 0);
+    const stale = marketOpen && newest > 0 && now.getTime() - newest > 30 * 60 * 1000;
+    const lastClose = newest ? quoteTimeFormat.format(new Date(newest)) : null;
+    return {
+      marketOpen,
+      stale,
+      label: marketOpen ? 'Market open' : lastClose ? `Market closed · last close ${lastClose} SGT` : 'Market closed · no quote yet',
+    };
+  }
+
+  function renderQuoteFeed(statusElement, gridElement, rows, error = false) {
+    const quotes = normalizeQuoteRows(rows);
+    const status = quoteMarketStatus(quotes);
+    statusElement.innerHTML = `<span class="badge ${status.marketOpen ? 'green' : 'outline'}">${esc(status.label)}</span>
+      <span class="badge amber">Delayed</span>${status.stale ? '<span class="badge red">Stale</span>' : ''}
+      ${error ? '<span class="badge amber">Refresh failed</span>' : ''}`;
+
+    if (!quotes.length) {
+      gridElement.innerHTML = `<div class="empty" style="grid-column:1/-1">${icon(error ? 'alert' : 'activity', 30)}${error
+        ? 'Delayed SGX quotes could not be loaded. Check Supabase and the browser console.'
+        : 'No delayed SGX quotes yet. The list will populate after the first successful refresh.'}</div>`;
+      return;
+    }
+
+    gridElement.innerHTML = quotes.map((quote) => {
+      const name = SHORT_NAME[quote.symbol] || quote.symbol;
+      const priceDecimals = quote.price < 1 ? 3 : 2;
+      const changeText = `${quote.change >= 0 ? '+' : ''}${F.num(quote.change, 2)}`;
+      const quoteTime = quoteTimestampFormat.format(new Date(quote.quote_ts));
+      return `<div class="card ticker-card">
+        <div class="t-name">${esc(name)} <span class="badge amber">Delayed</span></div>
+        <div class="t-val">S$${F.num(quote.price, priceDecimals)}</div>
+        <div class="k-sub" style="font-size:12.5px">${delta(quote.change_pct)} <span class="num" style="color:var(--muted)">(${changeText})</span></div>
+        <small style="display:block;margin-top:8px;color:var(--muted)">Quote ${esc(quoteTime)} SGT</small>
+      </div>`;
+    }).join('');
+  }
+
+  App.quoteMarketStatus = quoteMarketStatus;
+  App.renderLiveQuoteFeed = renderQuoteFeed;
+  App.startLiveQuoteFeed = function startLiveQuoteFeed(view, initialRows, onUpdate, initialError = false) {
+    let rows = normalizeQuoteRows(initialRows);
+    let hasError = initialError;
+    let stopped = false;
+    let refreshing = false;
+    let timer = null;
+    let unsubscribe = null;
+
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      if (timer !== null) window.clearInterval(timer);
+      if (unsubscribe) unsubscribe();
+    };
+    const publish = () => {
+      if (!view.isConnected) {
+        stop();
+        return;
+      }
+      onUpdate(rows, hasError);
+    };
+    const refresh = async () => {
+      if (stopped || refreshing) return;
+      if (!view.isConnected) {
+        stop();
+        return;
+      }
+      if (typeof window.fetchLatestQuotes !== 'function') {
+        hasError = true;
+        publish();
+        return;
+      }
+      refreshing = true;
+      try {
+        const latest = await window.fetchLatestQuotes();
+        if (latest === null) hasError = true;
+        else {
+          rows = normalizeQuoteRows(latest);
+          hasError = false;
+        }
+      } catch (error) {
+        hasError = true;
+        console.error('[Supabase] Delayed quote refresh failed:', error);
+      } finally {
+        refreshing = false;
+      }
+      publish();
+    };
+
+    if (typeof window.subscribeToQuotes === 'function') {
+      unsubscribe = window.subscribeToQuotes((payload) => {
+        if (!view.isConnected) {
+          stop();
+          return;
+        }
+        if (payload.eventType === 'DELETE' && payload.old && payload.old.symbol) {
+          rows = rows.filter((row) => row.symbol !== payload.old.symbol);
+        } else {
+          const incoming = normalizeQuoteRows([payload.new])[0];
+          if (!incoming) {
+            console.warn('[Supabase] Ignored an invalid delayed quote Realtime payload.');
+            return;
+          }
+          rows = rows.filter((row) => row.symbol !== incoming.symbol).concat(incoming)
+            .sort((a, b) => a.symbol.localeCompare(b.symbol));
+        }
+        hasError = false;
+        publish();
+      });
+    }
+
+    publish();
+    timer = window.setInterval(refresh, 60_000);
+    void refresh();
+    return stop;
+  };
 
   function toNews(a) {
     if (!a || !a.title) return null;
@@ -223,7 +380,7 @@
     };
   }
 
-  function buildMarket(quotes, history) {
+  function buildMarket(quotes, history, liveQuoteRows = [], liveQuoteError = false) {
     const by = Object.fromEntries(quotes.map((q) => [q.ticker, q]));
     const picks = [...CARD_TICKERS.filter((t) => by[t]), ...quotes.map((q) => q.ticker).filter((t) => !CARD_TICKERS.includes(t))].slice(0, 5);
     const cards = picks.map((t) => {
@@ -265,6 +422,8 @@
     return {
       cards, gainers, losers, insights: { headline, points }, asOf,
       sti: { live: true, dates: sh.map((r) => parseDay(r.date)), values: sh.map((r) => r.close) },
+      liveQuotes: normalizeQuoteRows(liveQuoteRows),
+      liveQuoteError,
     };
   }
 
@@ -361,17 +520,20 @@
           change: q.change == null ? null : Number(q.change),
           change_pct: q.change_pct == null ? null : Number(q.change_pct),
         })).filter((q) => q.price != null && !isNaN(q.price));
-        if (!(news && news.length) && !quotes.length) throw new Error('no live rows yet');
+        const liveQuotes = result.liveQuotes === null ? null : normalizeQuoteRows(result.liveQuotes || []);
+        if (!(news && news.length) && !quotes.length && !(liveQuotes && liveQuotes.length)) throw new Error('no live rows yet');
         const history = {};
         (result.history || []).forEach((row) => {
           if (!history[row.ticker]) history[row.ticker] = [];
           if (row.close != null) history[row.ticker].push({ date: row.date, close: Number(row.close) });
         });
         const economic = buildEconomicData(result.economic);
-        if (!(news && news.length) && !quotes.length && !economic) throw new Error('no live rows yet');
+        if (!(news && news.length) && !quotes.length && !(liveQuotes && liveQuotes.length) && !economic) throw new Error('no live rows yet');
         return {
           news: news && news.length ? news : null,
-          market: quotes.length ? buildMarket(quotes, history) : null,
+          market: quotes.length || (liveQuotes && liveQuotes.length)
+            ? buildMarket(quotes, history, liveQuotes || [], result.liveQuotes === null)
+            : null,
           economic,
         };
       })().catch((e) => {
@@ -405,16 +567,27 @@
     render(view, params) {
       const st = { tab: MTABS.some((t) => t[0] === params.tab) ? params.tab : 'overview' };
       view.innerHTML = `<div class="tabs" id="mTabs"></div><div id="mBody"><section class="card"><div class="empty">${icon('refresh', 36)}Loading market data…</div></section></div>`;
-      let M = D.market; // replaced by live data (where available) once it has loaded
+      let M = { ...D.market, liveQuotes: [], liveQuoteError: false }; // live quotes have a no-demo empty state
       let source = null;
+      let stopQuoteFeed = null;
       const drawTabs = () => {
         $('#mTabs', view).innerHTML = MTABS.map(([k, l, ic]) => `<button class="tab-card ${st.tab === k ? 'on' : ''}" data-mtab="${k}">${icon(ic, 19)}${l}</button>`).join('') +
           (source ? `<span class="badge ${source.cls}" style="align-self:center;margin-left:auto">${icon(source.icon, 12)}${esc(source.label)}</span>` : '');
       };
       const body = () => $('#mBody', view);
+      const paintQuoteFeed = (rows, error) => {
+        M.liveQuotes = rows;
+        M.liveQuoteError = error;
+        const status = $('#marketQuoteStatus', view);
+        const grid = $('#marketQuoteGrid', view);
+        if (status && grid) renderQuoteFeed(status, grid, rows, error);
+      };
 
       const overview = () => {
-        body().innerHTML = `<div class="grid g-5">${M.cards.map((c, i) => `<div class="card ticker-card">
+        body().innerHTML = `<section class="card"><div class="card-head"><div><h3>SGX Share Quotes</h3><p>Yahoo Finance · delayed data; delay varies and is often about 8–13 minutes.</p></div>
+              <div id="marketQuoteStatus" class="quote-feed-status" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
+            <div id="marketQuoteGrid" class="grid g-5"><div class="empty" style="grid-column:1/-1">${icon('refresh', 30)}Loading delayed quotes…</div></div></section>
+          <div class="grid g-5 mt">${M.cards.map((c, i) => `<div class="card ticker-card">
             <div class="t-name">${esc(c.name)} <span class="delta ${c.pct >= 0 ? 'up' : 'down'}">${icon(c.pct >= 0 ? 'triUp' : 'triDown', 11)}</span></div>
             <div class="t-val">${F.num(c.value, c.dec)}${c.unit}</div>
             <div class="k-sub" style="font-size:12.5px">${delta(c.pct)}${c.key === 'STI' || c.key === 'REIT' ? ` <span class="num" style="color:var(--muted)">(${c.abs >= 0 ? '+' : ''}${c.abs.toFixed(2)})</span>` : ''}</div>
@@ -433,6 +606,7 @@
               <div class="table-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Event</th><th class="r">Previous</th><th class="r">Forecast</th></tr></thead><tbody>
               ${M.calendar.map((c) => `<tr><td class="num" style="white-space:nowrap">${esc(c.date)}</td><td><span style="display:inline-flex;gap:10px;align-items:center"><span class="flag-sg" aria-label="Singapore"></span>${esc(c.event)}</span></td><td class="r num">${esc(c.prev)}</td><td class="r num"><b>${esc(c.fcst)}</b></td></tr>`).join('')}</tbody></table></div></section>
           </div>`;
+        paintQuoteFeed(M.liveQuotes || [], M.liveQuoteError);
         M.cards.forEach((c, i) => { if (c.spark) Charts.spark($('#tk' + i, view), c.spark, { color: c.pct >= 0 ? 'var(--up)' : 'var(--down)' }); });
         const drawMovers = (g) => {
           const list = g ? M.gainers : M.losers;
@@ -532,7 +706,9 @@
         if (source) {
           const liveMarket = Boolean(M.sti && M.sti.live);
           source = {
-            label: liveMarket ? (M.asOf ? `Daily data · SGX close ${M.asOf}` : 'Daily market data') : 'Live news · demo prices',
+            label: liveMarket
+              ? (M.asOf ? `Daily data · SGX close ${M.asOf}` : M.liveQuotes.length ? 'Delayed SGX quotes' : 'Daily market data')
+              : 'Live news · demo prices',
             cls: 'green',
             icon: 'activity',
           };
@@ -556,9 +732,21 @@
       loadLive().then((live) => {
         if (!view.isConnected) return; // user already moved to another page
         if (live) M = { ...D.market, ...(live.market || {}), ...(live.economic || {}), news: live.news || D.market.news };
-        const label = live && live.market && live.news ? 'Live news & markets' : live && live.news ? 'Live news · demo prices' : live && live.market ? 'Daily prices · demo news' : 'Demo data';
+        const hasDelayedQuotes = Boolean(live && live.market && live.market.liveQuotes && live.market.liveQuotes.length);
+        const hasDailyMarket = Boolean(live && live.market && live.market.asOf);
+        const label = live && live.news
+          ? `Live news${hasDelayedQuotes ? ' · delayed SGX quotes' : ''}${hasDailyMarket ? ' · daily market data' : ''}`
+          : hasDelayedQuotes ? 'Delayed SGX quotes · demo news'
+            : live && live.market ? 'Daily market data · demo news' : 'Demo data';
         source = { label: M.asOf && live && live.market ? `${label} · ${M.asOf}` : label, cls: live ? 'green' : 'amber', icon: live ? 'activity' : 'alert' };
         draw();
+        if (stopQuoteFeed) stopQuoteFeed();
+        stopQuoteFeed = App.startLiveQuoteFeed(
+          view,
+          M.liveQuotes || [],
+          paintQuoteFeed,
+          M.liveQuoteError || !live,
+        );
       });
     },
   };

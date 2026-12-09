@@ -24,6 +24,12 @@ function fetchEconomicRows() {
     .select('metric_id,category,name,value,previous,unit,frequency,period,series,source_name,source_url,updated_at'));
 }
 
+function fetchQuoteRows() {
+  return fetchRows(supabaseClient.from('quotes')
+    .select('symbol,price,prev_close,change,quote_ts,fetched_at,status')
+    .order('symbol', { ascending: true }));
+}
+
 function ensureConfigured() {
   if (SUPABASE_URL === 'https://YOUR_PROJECT_ID.supabase.co' || SUPABASE_PUBLISHABLE_KEY === 'sb_publishable_YOUR_KEY') {
     throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in js/supabase-data.js.');
@@ -47,6 +53,45 @@ window.fetchLatestNews = async function fetchLatestNews() {
   }
 };
 
+window.fetchLatestQuotes = async function fetchLatestQuotes() {
+  try {
+    ensureConfigured();
+    return await fetchQuoteRows();
+  } catch (error) {
+    console.error('[Supabase] Failed to fetch delayed SGX quotes:', error);
+    return null;
+  }
+};
+
+window.subscribeToQuotes = function subscribeToQuotes(callback) {
+  try {
+    ensureConfigured();
+    const channel = supabaseClient
+      .channel('sgx-delayed-quotes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'quotes',
+      }, callback)
+      .subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') {
+          console.info('[Supabase] Delayed quote Realtime subscription connected.');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('[Supabase] Delayed quote Realtime subscription failed:', error || status);
+        }
+      });
+
+    return function unsubscribeFromQuotes() {
+      supabaseClient.removeChannel(channel).catch((error) => {
+        console.error('[Supabase] Failed to remove delayed quote subscription:', error);
+      });
+    };
+  } catch (error) {
+    console.error('[Supabase] Could not subscribe to delayed SGX quotes:', error);
+    return function noopUnsubscribe() {};
+  }
+};
+
 window.fetchLiveData = async function fetchLiveData() {
   try {
     ensureConfigured();
@@ -55,7 +100,11 @@ window.fetchLiveData = async function fetchLiveData() {
       console.error('[Supabase] Failed to fetch official economic data:', error);
       return null;
     });
-    const [news, quotes, history, economic] = await Promise.all([
+    const liveQuotesRequest = fetchQuoteRows().catch((error) => {
+      console.error('[Supabase] Failed to fetch delayed SGX quotes:', error);
+      return null;
+    });
+    const [news, quotes, history, economic, liveQuotes] = await Promise.all([
       fetchNewsRows(),
       fetchAllRows(() => supabaseClient.from('market_quotes')
         .select('ticker,name,category,price,change,change_pct,as_of,updated_at')),
@@ -63,9 +112,10 @@ window.fetchLiveData = async function fetchLiveData() {
         .select('ticker,date,close')
         .order('date', { ascending: true })),
       economicRequest,
+      liveQuotesRequest,
     ]);
 
-    return { news, quotes, history, economic };
+    return { news, quotes, history, economic, liveQuotes };
   } catch (error) {
     console.error('[Supabase] Failed to fetch live dashboard data:', error);
     return null;

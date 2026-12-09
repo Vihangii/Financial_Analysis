@@ -3,8 +3,8 @@ Athena daily data collector
 ---------------------------
 Runs every morning (GitHub Actions) and saves REAL data to Supabase:
   1. Singapore financial news  -> table "news"
-  2. Stock market data (STI, SGX stocks, REITs, exchange rates)
-                               -> tables "market_quotes" and "market_history"
+  2. Daily market snapshots (STI, SGX stocks, REITs, exchange rates)
+                               -> table "market_quotes"
   3. Singapore indicators and rates -> table "market_economic_data"
 
 Run locally:
@@ -49,7 +49,7 @@ MARKET_TICKERS = {
     "EURSGD=X": ("EUR / SGD", "fx"),
     "MYRSGD=X": ("MYR / SGD", "fx"),
 }
-HISTORY_PERIOD = "3mo"   # how much price history to keep for charts
+HISTORY_PERIOD = "5d"   # enough trading sessions to calculate the daily change
 
 HEADERS = {"User-Agent": "AthenaNewsBot/1.0 (financial adviser dashboard)"}
 
@@ -136,7 +136,7 @@ def collect_news():
 # 2. STOCK MARKET
 # ------------------------------------------------------------------
 def collect_market():
-    quotes, history = [], []
+    quotes = []
     for ticker, (name, category) in MARKET_TICKERS.items():
         try:
             hist = yf.Ticker(ticker).history(period=HISTORY_PERIOD)
@@ -157,17 +157,11 @@ def collect_market():
                 "as_of": hist.index[-1].date().isoformat(),
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             })
-            for day, row in hist.iterrows():
-                history.append({
-                    "ticker": ticker,
-                    "date": day.date().isoformat(),
-                    "close": round(float(row["Close"]), 4),
-                })
             print(f"[market] {ticker} ({name}): {last:.3f}")
         except Exception as e:
             print(f"[market] {ticker} FAILED: {e}")
         time.sleep(1)
-    return quotes, history
+    return quotes
 
 
 # ------------------------------------------------------------------
@@ -181,14 +175,10 @@ def main():
         sb.table("news").upsert(news, on_conflict="url").execute()
     print(f"Saved {len(news)} news articles")
 
-    quotes, history = collect_market()
+    quotes = collect_market()
     if quotes:
         sb.table("market_quotes").upsert(quotes, on_conflict="ticker").execute()
-    if history:
-        # save in chunks to keep requests small
-        for i in range(0, len(history), 500):
-            sb.table("market_history").upsert(history[i:i + 500], on_conflict="ticker,date").execute()
-    print(f"Saved {len(quotes)} quotes and {len(history)} history rows")
+    print(f"Saved {len(quotes)} daily market quotes; no market history was written")
 
     try:
         macro = collect_macro_data()

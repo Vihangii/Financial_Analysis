@@ -1,0 +1,2 @@
+[functions.refresh-quotes]
+verify_jwt = false

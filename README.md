@@ -16,7 +16,7 @@ npx serve .            # or: python -m http.server 8080
 
 | Page | What it does |
 |---|---|
-| **Login** | Singapore skyline hero, glass sign-in card, password peek, error handling and a live market ticker tape |
+| **Login** | Singapore skyline hero, glass sign-in card, password peek, error handling and a market ticker tape |
 | **Talk to my Products** | AI assistant that answers from the product shelf and client book: compare funds, find products for a named client, check the market outlook and spot idle cash |
 | **Dashboard** | KPIs, AUM trend, AUM by product type, key opportunities, upcoming activities and a sales gauge |
 | **CRM** | 128 clients with tabs, search, sorting, paging, a client detail panel (goals, portfolio, plans, interactions), Add Client and CSV export |
@@ -48,7 +48,8 @@ assets/               login photo and favicon
 ## Notes
 
 - **Demo only:** credentials are checked in the browser, which is not secure. Put a real identity provider in front of this before any production use.
-- Market quotes, price history, news, Singapore economic indicators and interest-rate benchmarks are loaded from Supabase. News is checked every five minutes while the app is open; market and macro data are fetched when the app loads. Stock prices are daily closes, not intraday real-time quotes, and macro data follows each source's monthly or quarterly release cadence. Client, portfolio, AUM, sales, goals, activity, product, and economic-calendar figures remain illustrative demo data from `js/data.js`.
+- The SGX Delayed Quotes panel reads one current row per ticker from `public.quotes` and listens for Supabase Realtime changes, with a 60-second polling fallback. Its source is Yahoo Finance's unofficial chart endpoint; values are delayed (often about 8–13 minutes, but the delay varies) and are not real-time. `database/add-sgx-quotes.sql` creates the table, anon read-only RLS, Realtime publication membership, and newer-timestamp-only upsert function. See `supabase/functions/refresh-quotes/index.ts` and `database/schedule-refresh-quotes.sql` for the Edge Function and Vault-backed cron setup.
+- The legacy `market_quotes` table continues to provide daily index and FX snapshots. The daily scraper no longer writes `market_history`; existing rows are retained for the historical chart. Singapore economic indicators and interest-rate benchmarks follow each source's monthly or quarterly release cadence. Client, portfolio, AUM, sales, goals, activity, product, and economic-calendar figures remain illustrative demo data from `js/data.js`.
 - The News & Analysis tab can filter articles by Singapore or Global and by publisher. Run `database/add-news-region.sql` once in Supabase SQL Editor before deploying this filter; the scraper assigns article region from feed categories, URL path and Singapore-focused terms.
 - Run `database/add-economic-data.sql` once in Supabase SQL Editor, then run the daily GitHub Actions workflow to populate the official indicator and rate table. Until it has data, the macro tabs clearly show illustrative demo values. Sources include SingStat Table Builder and MOM data on data.gov.sg; the official PMI replacement is industrial production growth, and the rates tab uses the verified SORA, Treasury-bill and SGS yield series.
 - The GitHub Actions workflow `.github/workflows/daily-update.yml` runs the data scraper daily at 7:07 AM Singapore time.

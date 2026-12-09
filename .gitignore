@@ -1,6 +1,7 @@
 # Vercel
 .vercel
 .vercel/
+supabase/.temp/
 
 # Environment files (secrets) — but keep the template
 .env*
