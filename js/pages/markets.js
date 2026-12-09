@@ -312,7 +312,7 @@
       const changeText = `${quote.change >= 0 ? '+' : ''}${F.num(quote.change, 2)}`;
       const quoteTime = quoteTimestampFormat.format(new Date(quote.quote_ts));
       return `<div class="card ticker-card">
-        <div class="t-name">${esc(name)} <span class="badge amber">Delayed</span></div>
+        <div class="t-name">${esc(name)}</div>
         <div class="t-val">S$${F.num(quote.price, priceDecimals)}</div>
         <div class="k-sub" style="font-size:12.5px">${delta(quote.change_pct)} <span class="num" style="color:var(--muted)">(${changeText})</span></div>
         <small style="display:block;margin-top:8px;color:var(--muted)">Quote ${esc(quoteTime)} SGT</small>
