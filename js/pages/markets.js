@@ -296,7 +296,7 @@
     const quotes = normalizeQuoteRows(rows);
     const status = quoteMarketStatus(quotes);
     statusElement.innerHTML = `<span class="badge ${status.marketOpen ? 'green' : 'outline'}">${esc(status.label)}</span>
-      <span class="badge amber">Delayed</span>${status.stale ? '<span class="badge red">Stale</span>' : ''}
+      ${status.stale ? '<span class="badge red">Stale</span>' : ''}
       ${error ? '<span class="badge amber">Refresh failed</span>' : ''}`;
 
     if (!quotes.length) {
